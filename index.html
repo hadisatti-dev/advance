@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Horror Mini Runner</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif;}
+
+body{
+  display:flex;justify-content:center;align-items:center;
+  height:100vh;
+  background:#0a0a0a; /* dark horror background */
+  overflow:hidden;color:white;
+}
+
+.game-container{position:relative;}
+
+canvas{
+  background:linear-gradient(#0a0a0a,#1a1a1a);
+  border-radius:12px;
+  display:block;
+  width:90vw;
+  max-width:600px;
+  height:45vw;
+  max-height:300px;
+}
+
+/* overlays */
+.overlay{position:absolute;inset:0;background:rgba(0,0,0,0.85);display:flex;justify-content:center;align-items:center;z-index:10;}
+.hidden{display:none;}
+.box{background:#1a1a1a;padding:30px;border-radius:14px;text-align:center;box-shadow:0 0 40px black;}
+button{padding:10px 25px;border:none;border-radius:8px;background:#ff4c4c;font-size:16px;cursor:pointer;}
+button:hover{background:#ff0000;}
+
+/* mobile controls */
+.controls{
+  position:absolute;
+  bottom:12px;
+  width:100%;
+  display:flex;
+  justify-content:space-between;
+  padding:0 15px;
+}
+.control-left,.control-right{display:flex;gap:10px;}
+.ctrl-btn{
+  width:55px;height:55px;
+  border-radius:50%;
+  background: rgba(255,255,255,0.1);
+  border:2px solid #ff4c4c;
+  color:white;font-size:20px;user-select:none;
+}
+</style>
+</head>
+<body>
+
+<div class="game-container">
+<canvas id="game"></canvas>
+
+<!-- Start -->
+<div class="overlay" id="startScreen">
+  <div class="box">
+    <h1>Horror Mini Runner</h1>
+    <p>Dark & Spooky Environment</p><br>
+    <button onclick="startGame()">Start Game</button>
+  </div>
+</div>
+
+<!-- Pause -->
+<div class="overlay hidden" id="pauseScreen">
+  <div class="box">
+    <h2>Paused</h2><br>
+    <button onclick="togglePause()">Resume</button>
+  </div>
+</div>
+
+<!-- Game Over -->
+<div class="overlay hidden" id="gameOverScreen">
+  <div class="box">
+    <h2>Game Over</h2>
+    <p id="finalScore"></p><br>
+    <button onclick="restart()">Restart</button>
+  </div>
+</div>
+
+<!-- Mobile controls -->
+<div class="controls">
+  <div class="control-left">
+    <div class="ctrl-btn" id="leftBtn">⬅️</div>
+    <div class="ctrl-btn" id="rightBtn">➡️</div>
+  </div>
+  <div class="control-right">
+    <div class="ctrl-btn" id="jumpBtn">⬆️</div>
+    <div class="ctrl-btn" id="pauseBtn">⏸</div>
+  </div>
+</div>
+</div>
+
+<script>
+// canvas setup
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+function resizeCanvas(){
+  canvas.width=Math.min(window.innerWidth*0.9,600);
+  canvas.height=Math.min(window.innerWidth*0.45,300);
+}
+resizeCanvas();
+window.addEventListener("resize",resizeCanvas);
+
+// game variables
+let running=false,paused=false;
+let score=0;
+let gameSpeed=5;
+
+// player
+const player={x:100,y:0,w:40,h:40,vy:0,speed:4,onGround:true};
+
+// obstacles
+let obstacles=[];
+
+// sound
+const audioCtx=new (window.AudioContext || window.webkitAudioContext)();
+const beep=(f,d=0.1)=>{ const o=audioCtx.createOscillator(); o.frequency.value=f; o.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime+d); };
+
+// controls
+let left=false,right=false;
+document.addEventListener("keydown",e=>{
+  if(e.code==="KeyA") left=true;
+  if(e.code==="KeyD") right=true;
+  if(e.code==="Space") jump();
+  if(e.code==="KeyP") togglePause();
+});
+document.addEventListener("keyup",e=>{
+  if(e.code==="KeyA") left=false;
+  if(e.code==="KeyD") right=false;
+});
+
+// mobile buttons
+const bind=(b,s,e)=>{ b.addEventListener("touchstart",ev=>{ev.preventDefault();s();}); b.addEventListener("touchend",ev=>{ev.preventDefault();e();}); b.addEventListener("mousedown",s); b.addEventListener("mouseup",e); };
+bind(leftBtn,()=>left=true,()=>left=false);
+bind(rightBtn,()=>right=true,()=>right=false);
+bind(jumpBtn,jump,()=>{});
+bind(pauseBtn,togglePause,()=>{});
+
+// jump
+function jump(){
+  if(player.onGround && running && !paused){ player.vy=-12; player.onGround=false; beep(500);}
+}
+
+// spawn obstacle
+function spawnObstacle(){
+  obstacles.push({ x:canvas.width, y:canvas.height-50, w:40, h:Math.random()>0.5?80:50 });
+}
+
+// start game
+function startGame(){ 
+  running=true; 
+  document.getElementById("startScreen").classList.add("hidden"); 
+  player.y=canvas.height-player.h-20; 
+  spawnObstacle(); 
+  loop();
+}
+
+// pause toggle
+function togglePause(){ if(!running) return; paused=!paused; document.getElementById("pauseScreen").classList.toggle("hidden"); }
+
+// restart
+function restart(){ location.reload(); }
+
+// game over
+function gameOver(){ running=false; beep(150,0.4); document.getElementById("finalScore").innerText="Score: "+Math.floor(score); document.getElementById("gameOverScreen").classList.remove("hidden"); }
+
+// game loop
+function loop(){
+  if(!running || paused){ requestAnimationFrame(loop); return; }
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // horror effect: fog / red tint
+  ctx.fillStyle="rgba(50,0,0,0.1)";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // difficulty scaling
+  if(score % 300 === 0 && gameSpeed<10) gameSpeed+=0.3;
+
+  // player movement
+  if(left) player.x-=player.speed;
+  if(right) player.x+=player.speed;
+  player.x=Math.max(0,Math.min(canvas.width-player.w,player.x));
+
+  // gravity
+  player.vy+=0.6;
+  player.y+=player.vy;
+  if(player.y>=canvas.height-player.h-20){ player.y=canvas.height-player.h-20; player.vy=0; player.onGround=true;}
+
+  // obstacles
+  obstacles.forEach(o=>o.x-=gameSpeed);
+  if(obstacles[0].x<-50){ obstacles.shift(); spawnObstacle(); score+=15; }
+
+  // collision
+  for(const o of obstacles){
+    if(player.x<o.x+o.w && player.x+player.w>o.x && player.y<o.y+o.h && player.y+player.h>o.y){ gameOver();}
+  }
+
+  // draw player
+  ctx.fillStyle="#38bdf8";
+  ctx.fillRect(player.x,player.y,player.w,player.h);
+
+  // draw obstacles
+  ctx.fillStyle="#ff4c4c";
+  obstacles.forEach(o=>ctx.fillRect(o.x,o.y,o.w,o.h));
+
+  // score
+  ctx.fillStyle="#fff";
+  ctx.font="18px Arial";
+  ctx.fillText("Score: "+Math.floor(score),20,30);
+
+  score+=0.6;
+  requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
